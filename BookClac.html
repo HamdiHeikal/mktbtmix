@@ -6027,6 +6027,27 @@ function addSelectionToBasket(btn){
 }
 mktbPaintBadge();
 </script>
+<style id="bkthinbar">
+/* ===== شريط أدوات التعديل: كلمة «أدوات التعديل» على خط الفريم نفسه، ارتفاع صغير جداً ===== */
+#bkTopBar{margin:10px auto 2px auto;}
+#editToolsPanel{position:relative; overflow:visible !important; border-radius:12px; margin-top:8px;}
+#bkTopBarHead{position:absolute !important; top:-9px !important; right:14px !important; left:auto !important;
+  display:flex !important; align-items:center !important; gap:5px !important;
+  height:18px !important; min-height:0 !important; padding:0 6px !important;
+  background:#fff !important; border:0 !important; border-radius:0 !important;
+  box-shadow:none !important; z-index:6 !important;}
+#bkTopBarHead .t{font-size:10.5px !important; font-weight:800 !important; line-height:1 !important; color:#0f172a !important; letter-spacing:0 !important;}
+#bkTopBarHead .t b{font-size:11px !important; line-height:1 !important;}
+#bkTopBarTgl{width:15px !important; height:15px !important; min-width:15px !important; font-size:9px !important;
+  border-radius:4px !important; line-height:1 !important; padding:0 !important; box-shadow:none !important;}
+#bkTopBarIn{padding:14px 8px 8px 8px !important;}
+@media (max-width:760px){
+  #bkTopBarHead{right:10px !important; top:-8px !important; height:16px !important; padding:0 5px !important;}
+  #bkTopBarHead .t{font-size:9.5px !important;}
+  #bkTopBarTgl{width:13px !important; height:13px !important; min-width:13px !important; font-size:8px !important;}
+  #bkTopBarIn{padding:12px 6px 7px 6px !important;}
+}
+</style>
 <script id="bkembed2js">
 (function(){
   function state(){
