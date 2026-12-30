@@ -7484,7 +7484,7 @@ mktbPaintBadge();
       aiBtn('bkAiRead', '\ud83d\udc41\ufe0f', 'اقرأ بعينك', 'linear-gradient(135deg,#7c3aed,#4f46e5)', '#fff') +
       aiBtn('bkAiPrompt', '\ud83e\uddfe', 'البرومبت', '#f5f3ff', '#6d28d9', '#c4b5fd') +
       aiBtn('bkAiEdit', '\u270f\ufe0f', 'افتحها في الفاتورة', '#fff', '#0f766e', '#0f766e') +
-      aiBtn('bkAiSave', '\ud83d\udcbe', 'حفظ', '#16a34a', '#fff') +
+      aiBtn('bkAiSave', '\ud83d\udcbe', 'اعتماد الفاتورة', '#16a34a', '#fff') +
       '</div>';
 
     var body;
@@ -11647,7 +11647,722 @@ window.bkResetView = bkResetView;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.bkInvoiceApprove = { open: open, reload: loadList };
+  window.bkInvoiceApprove = { open: open, reload: loadList, api: {
+    list: function () { return INV; },
+    suggest: suggest,
+    lists: { pub: PUB_LIST, subj: SUBJ_LIST, grade: GRADE_LIST },
+    optHtml: optHtml, gradeLabel: gradeLabel, labelForGrade: labelForGrade,
+    openDetail: openDetail, approve: approve, syncBadge: syncBadge, loadList: loadList
+  } };
+})();
+</script>
+
+<style id="bkinvpage-css">
+/* ===== مراجعة الفاتورة على الصفحة نفسها: الصورة في المربع الأخضر فوق، والسطور كروت، والاعتماد مع أدوات التعديل ===== */
+body.bkrv-on .mini-invoice-preview{background:#fff!important;border:2px solid #0f766e!important;padding:0!important;
+  max-height:none!important;overflow:hidden!important;display:block!important;}
+#bkrvTop{display:flex;gap:9px;align-items:stretch;width:100%;padding:6px;flex-wrap:wrap;}
+#bkrvShot{flex:1 1 240px;min-width:190px;height:150px;background:#f1f5f9;border-radius:8px;overflow:hidden;
+  display:block;cursor:grab;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;}
+#bkrvShot img{width:100%;height:100%;display:block;object-fit:cover;object-position:top center;
+  transform-origin:50% 50%;will-change:transform;pointer-events:none;}
+#bkrvShot .nope{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 8px;}
+#bkrvZoom{position:absolute;left:6px;bottom:6px;display:flex;gap:4px;z-index:2;}
+#bkrvZoom button{width:26px;height:26px;border:1px solid #0f766e;background:rgba(255,255,255,.92);color:#0f766e;
+  border-radius:8px;font-family:'Cairo',sans-serif;font-weight:900;font-size:13px;line-height:1;cursor:pointer;padding:0;
+  display:inline-flex;align-items:center;justify-content:center;}
+#bkrvZoom button:hover{background:#ecfdf5;}
+#bkrvZoom button[data-z="big"]{width:auto;padding:0 7px;font-size:11px;}
+#bkrvShot .nope{font-size:11.5px;font-weight:900;color:#64748b;text-align:center;line-height:1.7;padding:0 8px;}
+#bkrvShot .spin{width:18px;height:18px;border:2.5px solid #a7f3d0;border-top-color:#0f766e;border-radius:50%;animation:bkrvSpin .8s linear infinite;}
+@keyframes bkrvSpin{to{transform:rotate(360deg)}}
+#bkrvSide{flex:1 1 330px;display:flex;flex-direction:column;gap:7px;align-items:stretch;justify-content:center;min-width:0;}
+#bkrvSide .nm{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+#bkrvSide b{font-size:12.5px;color:#0f172a;line-height:1.4;}
+#bkrvSide .c{font-size:11px;font-weight:800;color:#64748b;line-height:1.5;}
+#bkrvActs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+#bkrvActs button{height:31px;border:1.5px solid transparent;border-radius:9px;font-family:'Cairo',sans-serif;font-weight:900;
+  font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 7px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#bkrvActs button:active{transform:translateY(1px);}
+#bkrvActs button[data-a="upload"]{background:#0ea5e9;color:#fff;}
+#bkrvActs button[data-a="cam"]{background:#0f766e;color:#fff;}
+#bkrvActs button[data-a="read"]{background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;}
+#bkrvActs button[data-a="approve"]{background:#16a34a;color:#fff;}
+#bkrvActs button[data-a="save"]{background:#fff;color:#0f766e;border-color:#0f766e;}
+#bkrvActs button[data-a="back"]{background:#fff;color:#475569;border-color:#cbd5e1;}
+#bkrvBack{border:1.5px solid #cbd5e1;background:#fff;border-radius:9px;height:30px;padding:0 9px;font-family:'Cairo',sans-serif;
+  font-weight:900;font-size:11.5px;color:#334155;cursor:pointer;}
+#bkrvBack:hover{background:#f1f5f9;}
+@media (max-width:640px){
+  #bkrvShot{height:130px;flex:1 1 100%;}
+  #bkrvSide{flex:1 1 100%;}
+  #bkrvActs{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #bkrvActs button{font-size:10.5px;height:30px;}
+}
+
+/* السطور ككروت في نفس مكان كروت الكتب */
+body.bkrv-on #sectionsWrapper{display:none!important;}
+#bkrvHead{padding:0 0 2px;}
+#bkrvHeadIn{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#ecfdf5;border:1.5px solid #0f766e;
+  border-radius:12px;padding:8px 12px;font-family:'Cairo',sans-serif;}
+#bkrvHeadIn b{font-size:13px;color:#0f766e;}
+#bkrvHeadIn .d{font-size:11.5px;font-weight:900;color:#0f172a;background:#fff;border:1px solid #a7f3d0;border-radius:999px;padding:2px 9px;}
+#bkrvHeadIn .s{font-size:11.5px;font-weight:800;color:#475569;}
+#bkrvCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px;padding:12px 12px 26px;max-width:1400px;margin:0 auto;}
+/* القوايم في كروت المراجعة: النوع والمادة جنب بعض، والصف لوحده بالعرض الكامل عشان الاسم يبان كامل */
+#bkrvCards .bkiv-line .g{grid-template-columns:1fr 1fr;gap:8px;}
+#bkrvCards .bkiv-line .g > label:nth-child(3){grid-column:1/-1;}
+#bkrvCards .bkiv-line select{font-size:11.5px;height:32px;padding:3px 4px;}
+@media (max-width:640px){ #bkrvCards{grid-template-columns:1fr;padding:10px 8px 24px;} }
+#bkrvCards .bkiv-line{margin:0;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;}
+#bkrvCards .bkiv-line .nm{min-width:0;}
+
+/* زرار الاعتماد جوه أدوات التعديل */
+#bkrvApprove{grid-column:1/-1!important;width:100%!important;height:44px!important;min-height:44px;border:0;border-radius:11px;
+  background:#0f766e;color:#fff;font-family:'Cairo',sans-serif;font-weight:900;font-size:13.5px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 2px 8px rgba(15,118,110,.35);}
+#bkrvApprove:hover{background:#0d5f59;}
+#bkrvApprove[disabled]{opacity:.6;cursor:default;}
+</style>
+<script id="bkinvpage-js">
+/* ==========================================================================
+   مراجعة الفاتورة على الصفحة (وضع الأدمن)
+   - صورة الفاتورة في المربع الأخضر اللي فوق (نفس مربع معاينة الفاتورة).
+   - سطور الفاتورة تظهر كروت في نفس مكان كروت الكتب، بنفس القوايم التلاتة.
+   - زرار «اعتماد الفاتورة» في أدوات التعديل.
+   مفيش أي لمسة في منطق الاعتماد أو الحفظ أو التاب أو العمود: الاعتماد بينده
+   على نفس دالة approve الموجودة، والقيم بتتنسخ للسطور الأصلية قبل النداء.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var RV = { inv: null, on: false, savedTop: null, shot: {} };
+  var SHOT_MAX = 460;
+
+  function api() { return (window.bkInvoiceApprove && window.bkInvoiceApprove.api) || null; }
+  function txt(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function money(n) { var x = Number(n); return isFinite(x) ? (Math.round(x * 100) / 100).toLocaleString('en-US') : '—'; }
+  function adminOn() {
+    if (document.body && document.body.classList.contains('bkembed2')) return false;
+    var c = document.getElementById('priceTypeCheckbox');
+    return !!(c && c.checked);
+  }
+
+  /* ---------- صورة الفاتورة (نفس مصدر العارض الكبير) ---------- */
+  function pdfShot(bytes) {
+    return new Promise(function (res) {
+      var ens = window.__bkEnsurePdf;
+      if (typeof ens !== 'function') { res(null); return; }
+      ens().then(function (pdfjs) { return pdfjs.getDocument({ data: bytes.slice(0) }).promise; })
+        .then(function (doc) { return doc.getPage(1); })
+        .then(function (page) {
+          var v1 = page.getViewport({ scale: 1 });
+          var sc = Math.min(SHOT_MAX / v1.width, SHOT_MAX / v1.height) || 0.3;
+          var v = page.getViewport({ scale: sc });
+          var cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(v.width));
+          cv.height = Math.max(1, Math.round(v.height));
+          return page.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise.then(function () {
+            res(cv.toDataURL('image/jpeg', 0.86));
+          });
+        }).then(null, function () { res(null); });
+    });
+  }
+  function loadShot(name) {
+    if (RV.shot[name] !== undefined) return Promise.resolve(RV.shot[name]);
+    return new Promise(function (res) {
+      try {
+        if (typeof window.__bkFindPdf !== 'function' || typeof window.__bkGhBytes !== 'function') { res(null); return; }
+        window.__bkFindPdf(name).then(function (p) {
+          if (!p) { res(null); return; }
+          window.__bkGhBytes(p).then(function (r) {
+            if (!r || !r.ok || !r.bytes) { res(null); return; }
+            if (/\.pdf$/i.test(p)) { pdfShot(r.bytes).then(res, function () { res(null); }); return; }
+            try {
+              var bin = '', CH = 0x8000, u8 = r.bytes;
+              for (var i = 0; i < u8.length; i += CH) bin += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+              res('data:' + (/\.png$/i.test(p) ? 'image/png' : 'image/jpeg') + ';base64,' + btoa(bin));
+            } catch (e) { res(null); }
+          }, function () { res(null); });
+        }, function () { res(null); });
+      } catch (e) { res(null); }
+    }).then(function (v) { RV.shot[name] = v; return v; });
+  }
+
+  /* ---------- المربع اللي فوق: صورة الفاتورة ---------- */
+  function renderTop() {
+    var box = document.querySelector('.mini-invoice-preview');
+    if (!box || !RV.inv) return;
+    if (RV.savedTop == null) RV.savedTop = box.innerHTML;
+    var n = RV.inv.lines.length;
+    var total = RV.inv.lines.reduce(function (s, l) { return s + (Number(l.total) || 0); }, 0);
+    box.innerHTML =
+      '<div id="bkrvTop">' +
+        '<div id="bkrvShot" title="صورة الفاتورة — كبّر واسحب جوه المربع">' +
+          '<span class="spin"></span>' +
+          '<div id="bkrvZoom">' +
+            '<button type="button" data-z="in" title="تكبير">＋</button>' +
+            '<button type="button" data-z="out" title="تصغير">−</button>' +
+            '<button type="button" data-z="reset" title="إرجاع">⟲</button>' +
+            '<button type="button" data-z="big" title="فتح العارض الكبير">⤢ كبير</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="bkrvSide">' +
+          '<div class="nm"><b>📄 ' + esc(RV.inv.name) + '</b>' +
+            '<span class="c">' + n + ' سطر · ' + money(total) + ' ج</span></div>' +
+          '<div id="bkrvActs">' +
+            '<button type="button" data-a="upload">📤 رفع صورة/ملف الفاتورة</button>' +
+            '<button type="button" data-a="cam">📷 كاميرا</button>' +
+            '<button type="button" data-a="read">👁️ اقرأ بعينك</button>' +
+            '<button type="button" data-a="approve">✅ اعتماد الفاتورة</button>' +
+            '<button type="button" data-a="save">💾 حفظ</button>' +
+            '<button type="button" data-a="back" id="bkrvBack">↩ رجوع للكروت</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    var back = document.getElementById('bkrvBack');
+    if (back) back.onclick = leave;
+    Array.prototype.forEach.call(document.querySelectorAll('#bkrvActs button[data-a]'), function (b) {
+      var a = b.getAttribute('data-a');
+      if (a === 'back') return;
+      b.onclick = function () { sideAct(a); };
+    });
+    var shot = document.getElementById('bkrvShot');
+    if (shot) bindShot(shot, RV.inv.name);
+
+    loadShot(RV.inv.name).then(function (src) {
+      var s = document.getElementById('bkrvShot');
+      if (!s || !RV.on) return;
+      if (!src) { s.innerHTML = '<span class="nope">مفيش صورة محفوظة للفاتورة دي<br>دوس تفتح العارض</span>'; return; }
+      var im = document.createElement('img');
+      im.alt = 'صورة ' + RV.inv.name;
+      im.src = src;
+      var zbar = s.querySelector('#bkrvZoom');
+      s.innerHTML = '';
+      s.appendChild(im);
+      if (zbar) s.appendChild(zbar);
+      s.setAttribute('data-has', '1');
+      bindGestures(s);
+    });
+  }
+
+  function totalOf(inv) {
+    return (inv && inv.lines ? inv.lines : []).reduce(function (s2, l) { return s2 + (Number(l.total) || 0); }, 0);
+  }
+
+  /* ---------- أزرار الشريط: بتضغط نفس أزرار لوحة الـAI الأصلية ---------- */
+  function sideAct(a) {
+    var ids = { upload: 'bkAiUpload', cam: 'bkAiCam', read: 'bkAiRead', save: 'bkAiSave' };
+    if (a === 'approve') {
+      var ap = document.getElementById('bkrvApprove');
+      if (ap && !ap.disabled) { ap.click(); return; }
+      return;
+    }
+    var el = document.getElementById(ids[a]);
+    if (el) { el.click(); return; }
+    var api = window.__bkNewInvoice;
+    if (!api) { try { window.__bkLoadInvoice && window.__bkLoadInvoice(); } catch (e) {} return; }
+    try {
+      if (a === 'upload' && api.upload) api.upload();
+      else if (a === 'cam' && api.cam) api.cam();
+      else if (a === 'read' && api.reader) api.reader();
+      else if (a === 'save' && api.save) api.save();
+    } catch (e) {}
+  }
+
+  /* ---------- الزوم والسحب جوه مربع الصورة (نفس إحساس العارض القديم) ---------- */
+  var GEST = null;   /* حالة المربع الحالي */
+  function bindShot(box, name) {
+    var big = box.querySelector('#bkrvZoom button[data-z="big"]');
+    if (big) big.onclick = function (ev) { ev.stopPropagation(); try { window.__bkOpenInvImage(name); } catch (e) {} };
+    ['in', 'out', 'reset'].forEach(function (k) {
+      var b = box.querySelector('#bkrvZoom button[data-z="' + k + '"]');
+      if (!b) return;
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        if (!GEST) return;
+        if (k === 'in') GEST.s = Math.min(6, GEST.s * 1.35);
+        else if (k === 'out') GEST.s = Math.max(1, GEST.s / 1.35);
+        else { GEST.s = 1; GEST.x = 0; GEST.y = 0; }
+        applyGest();
+      };
+    });
+    bindGestures(box);
+  }
+  function applyGest() {
+    if (!GEST) return;
+    var img = GEST.box.querySelector('img');
+    if (!img) return;
+    var w = GEST.box.clientWidth, h = GEST.box.clientHeight;
+    var maxX = Math.max(0, (w * GEST.s - w) / 2);
+    var maxY = Math.max(0, (h * GEST.s - h) / 2);
+    GEST.x = Math.max(-maxX, Math.min(maxX, GEST.x));
+    GEST.y = Math.max(-maxY, Math.min(maxY, GEST.y));
+    img.style.transform = 'translate(' + GEST.x.toFixed(1) + 'px,' + GEST.y.toFixed(1) + 'px) scale(' + GEST.s.toFixed(3) + ')';
+    GEST.box.style.cursor = GEST.s > 1 ? 'grab' : 'zoom-in';
+  }
+  function openBig() {
+    try { window.__bkOpenInvImage(RV.inv && RV.inv.name); } catch (e) {}
+  }
+  function bindGestures(box) {
+    if (box.getAttribute('data-gest') === '1') return;
+    box.setAttribute('data-gest', '1');
+    GEST = { box: box, s: 1, x: 0, y: 0 };
+    var touching = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+    if (!touching) {
+      box.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        GEST.s = Math.max(1, Math.min(6, GEST.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+        applyGest();
+      }, { passive: false });
+      var drag = null, downAt = null;
+      box.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) return;
+        drag = { x: e.clientX, y: e.clientY, sx: GEST.x, sy: GEST.y };
+        downAt = { x: e.clientX, y: e.clientY, t: Date.now() };
+        try { box.setPointerCapture(e.pointerId); } catch (er) {}
+        box.style.cursor = 'grabbing';
+      });
+      box.addEventListener('pointermove', function (e) {
+        if (!drag) return;
+        GEST.x = drag.sx + (e.clientX - drag.x);
+        GEST.y = drag.sy + (e.clientY - drag.y);
+        applyGest();
+      });
+      box.addEventListener('pointerup', function (e) {
+        var tap = downAt && Math.abs(e.clientX - downAt.x) < 7 && Math.abs(e.clientY - downAt.y) < 7 && (Date.now() - downAt.t) < 700;
+        drag = null; downAt = null; applyGest();
+        if (tap) openBig();
+      });
+      ['pointercancel', 'pointerleave'].forEach(function (ev) {
+        box.addEventListener(ev, function () { drag = null; downAt = null; applyGest(); });
+      });
+    } else {
+      var t0 = null, pinch = null, tapAt = 0, tapStart = null;
+      function dist(t) { var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); }
+      box.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 1) {
+          t0 = { x: e.touches[0].clientX, y: e.touches[0].clientY, sx: GEST.x, sy: GEST.y };
+          tapStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+          tapAt = 0;
+        } else if (e.touches.length === 2) {
+          tapStart = null;
+          pinch = { d: dist(e.touches), s: GEST.s };
+          t0 = null;
+        }
+      }, { passive: true });
+      box.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2 && pinch) {
+          e.preventDefault();
+          GEST.s = Math.max(1, Math.min(6, pinch.s * (dist(e.touches) / pinch.d)));
+          applyGest();
+        } else if (e.touches.length === 1 && t0) {
+          e.preventDefault();
+          GEST.x = t0.sx + (e.touches[0].clientX - t0.x);
+          GEST.y = t0.sy + (e.touches[0].clientY - t0.y);
+          if (tapStart && (Math.abs(e.touches[0].clientX - tapStart.x) > 7 || Math.abs(e.touches[0].clientY - tapStart.y) > 7)) tapStart = null;
+          applyGest();
+        }
+      }, { passive: false });
+      box.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) pinch = null;
+        if (e.touches.length === 0) {
+          t0 = null;
+          if (tapStart && (Date.now() - tapStart.t) < 700) openBig();
+          tapStart = null;
+        }
+      }, { passive: true });
+    }
+    applyGest();
+  }
+
+  /* ---------- الكروت: سطور الفاتورة بنفس شكل كروت الكتب ---------- */
+  function renderCards() {
+    var wrap = document.getElementById('sectionsWrapper');
+    if (!wrap || !RV.inv) return;
+    var a = api(); if (!a) return;
+    var old = document.getElementById('bkrvCards');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    var host = document.createElement('div');
+    host.id = 'bkrvCards';
+    var html = RV.inv.lines.map(function (l, i) {
+      var s = a.suggest(l.name) || {};
+      var missing = (!s.pub || !s.subj || !s.grade);
+      return '<div class="bkiv-line' + (missing ? ' warn' : '') + '" data-i="' + i + '">' +
+        '<div class="l1"><span class="nm">' + (i + 1) + '. ' + esc(l.name) + '</span>' +
+        '<span class="chip">كود ' + esc(l.code || '—') + '</span>' +
+        '<span class="chip">' + l.qty + ' × ' + money(l.price) + ' = ' + money(l.total) + '</span></div>' +
+        '<div class="g">' +
+        '<label>النوع<select data-f="pub">' + a.optHtml(a.lists.pub, s.pub) + '</select></label>' +
+        '<label>المادة<select data-f="subj">' + a.optHtml(a.lists.subj, s.subj) + '</select></label>' +
+        '<label>الصف<select data-f="grade">' + a.optHtml(a.lists.grade, s.grade, a.gradeLabel) + '</select></label>' +
+        '</div>' +
+        (missing ? '<div class="w">⚠ التصنيف ناقص — كمّله قبل الاعتماد</div>' : '') +
+        '</div>';
+    }).join('');
+    host.innerHTML = html;
+    wrap.parentNode.insertBefore(host, wrap);
+
+    /* هيدر يوضّح إن الكروت دي بتاعة أنهي فاتورة */
+    var oldH = document.getElementById('bkrvHead');
+    if (oldH && oldH.parentNode) oldH.parentNode.removeChild(oldH);
+    var head = document.createElement('div');
+    head.id = 'bkrvHead';
+    head.style.cssText = 'grid-column:1/-1;';
+    head.innerHTML = '<div id="bkrvHeadIn">' +
+      '<b>📄 كروت فاتورة ' + esc(RV.inv.name) + '</b>' +
+      '<span class="s">' + RV.inv.lines.length + ' سطر · إجمالي ' + money(totalOf(RV.inv)) + ' ج</span>' +
+      '<span class="s">— راجع التصنيف وبعدها «اعتماد الفاتورة» من أدوات التعديل</span>' +
+      '</div>';
+    host.insertBefore(head, host.firstChild);
+
+    Array.prototype.forEach.call(host.querySelectorAll('select'), function (sel) {
+      sel.addEventListener('change', function () {
+        if (sel.value !== '__other') return;
+        var v = '';
+        try { v = window.prompt('اكتب القيمة الجديدة:', '') || ''; } catch (e) { v = ''; }
+        v = txt(v);
+        if (!v) { sel.value = ''; return; }
+        var o = document.createElement('option');
+        o.value = v; o.textContent = v;
+        sel.insertBefore(o, sel.lastElementChild);
+        sel.value = v;
+      });
+    });
+  }
+
+  /* ---------- الزرار: مع أدوات التعديل ---------- */
+  function renderTools() {
+    var box = document.getElementById('bkTopBarIn');
+    if (!box) return;
+    var b = document.getElementById('bkrvApprove');
+    if (!b) {
+      b = document.createElement('button');
+      b.type = 'button';
+      b.id = 'bkrvApprove';
+      box.insertBefore(b, box.firstChild);
+    }
+    b.textContent = '✅ اعتماد فاتورة ' + (RV.inv ? RV.inv.name : '');
+    b.disabled = false;
+    b.onclick = approveNow;
+  }
+
+  function mirror() {
+    var body = document.getElementById('bkIvBody');
+    if (!body) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#bkrvCards .bkiv-line'), function (card) {
+      var i = card.getAttribute('data-i');
+      var tgt = body.querySelector('.bkiv-line[data-i="' + i + '"]');
+      if (!tgt) return;
+      ['pub', 'subj', 'grade'].forEach(function (f) {
+        var s = card.querySelector('select[data-f="' + f + '"]');
+        var t = tgt.querySelector('select[data-f="' + f + '"]');
+        if (s && t) t.value = s.value;
+      });
+    });
+  }
+
+  function approveNow() {
+    var a = api();
+    if (!a || !RV.inv) return;
+    var b = document.getElementById('bkrvApprove');
+    mirror();                                  /* نفس القيم اللي في الكروت */
+    var inv = RV.inv;
+    var p = a.approve(inv);                    /* نفس دالة الاعتماد بالحرف */
+    if (b) { b.disabled = true; b.textContent = '⏳ جاري الاعتماد…'; }
+    if (p && p.then) {
+      p.then(function () {
+        var btn = document.getElementById('bkrvApprove');
+        if (inv.approved) { leave(); return; }
+        if (btn) { btn.disabled = false; btn.textContent = '✅ اعتماد فاتورة ' + (inv ? inv.name : ''); }
+      }, function () {
+        var btn = document.getElementById('bkrvApprove');
+        if (btn) { btn.disabled = false; btn.textContent = '✅ اعتماد فاتورة ' + (inv ? inv.name : ''); }
+      });
+    }
+  }
+
+  /* ---------- دخول وخروج ---------- */
+  function enter(inv) {
+    var a = api();
+    if (!a || !inv) return;
+    RV.inv = inv;
+    try { a.openDetail(inv); } catch (e) {}      /* سطور الشاشة الأصلية = مصدر القيم */
+    var ov = document.getElementById('bkIvOv');
+    if (ov) ov.style.display = 'none';
+    RV.on = true;
+    document.body.classList.add('bkrv-on');
+    renderTop();
+    renderCards();
+    renderTools();
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+  }
+
+  function leave() {
+    RV.on = false;
+    RV.inv = null;
+    document.body.classList.remove('bkrv-on');
+    var host = document.getElementById('bkrvCards');
+    if (host && host.parentNode) host.parentNode.removeChild(host);
+    var head = document.getElementById('bkrvHead');
+    if (head && head.parentNode) head.parentNode.removeChild(head);
+    var b = document.getElementById('bkrvApprove');
+    if (b && b.parentNode) b.parentNode.removeChild(b);
+    var box = document.querySelector('.mini-invoice-preview');
+    if (box && RV.savedTop != null) { box.innerHTML = RV.savedTop; RV.savedTop = null; }
+  }
+
+  /* ---------- الفتح من قايمة الفواتير ---------- */
+  document.addEventListener('click', function (e) {
+    if (!adminOn()) return;
+    var card = e.target && e.target.closest ? e.target.closest('#bkIvBody .bkiv-card') : null;
+    if (!card) return;
+    var a = api();
+    if (!a) return;
+    var inv = (a.list() || [])[Number(card.getAttribute('data-i'))];
+    if (!inv) return;
+    e.preventDefault();
+    e.stopPropagation();
+    enter(inv);
+  }, true);
+
+  window.bkInvoiceReview = { enter: enter, leave: leave, current: function () { return RV.inv; } };
+})();
+</script>
+
+<style id="bkaisw-css">
+/* ===== زرار التبديل بين آخر الفواتير المقروءة — جوه شريط أدوات وضع القراءة ===== */
+#bkAiSwitchBtn{display:inline-flex;align-items:center;gap:7px;border:1.5px solid #0f766e;border-radius:12px;background:#fff;
+  color:#0f766e;font-family:'Cairo',sans-serif;font-weight:900;font-size:12.5px;padding:10px 14px;cursor:pointer;white-space:nowrap;}
+#bkAiSwitchBtn:hover{background:#ecfdf5;}
+#bkAiSwitchBtn .n{background:#0f766e;color:#fff;border-radius:999px;min-width:18px;height:18px;line-height:18px;font-size:10.5px;
+  text-align:center;padding:0 5px;}
+#bkAiSwitchBtn .cur{font-weight:900;color:#0f172a;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#bkAiSwitchMenu{position:fixed;z-index:99994;background:#fff;border:1.5px solid #0f766e;border-radius:14px;padding:7px;
+  box-shadow:0 14px 34px rgba(15,23,42,.28);direction:rtl;font-family:'Cairo',sans-serif;min-width:230px;max-width:88vw;}
+#bkAiSwitchMenu .hd{font-size:11px;font-weight:900;color:#64748b;padding:3px 7px 6px;}
+#bkAiSwitchMenu button{display:block;width:100%;text-align:right;border:1.5px solid #e2e8f0;border-radius:10px;background:#f8fafc;
+  font-family:inherit;font-weight:900;font-size:12px;padding:8px 9px;margin-bottom:5px;cursor:pointer;color:#0f172a;}
+#bkAiSwitchMenu button:hover{border-color:#0f766e;background:#ecfdf5;}
+#bkAiSwitchMenu button.on{border-color:#0f766e;background:#ecfdf5;}
+#bkAiSwitchMenu button .m{display:block;font-size:10px;font-weight:800;color:#64748b;margin-top:2px;}
+@media (max-width:520px){ #bkAiSwitchMenu{left:8px!important;right:8px!important;min-width:0;max-width:none;} }
+</style>
+<script id="bkaisw-js">
+/* ==========================================================================
+   زرار «آخر الفواتير» في شريط أدوات وضع القراءة:
+   بيبدّل بين آخر ٣ فواتير اتقرت، وكل واحدة بتعرض سطورها في نفس الجدول.
+   مفيش أي تغيير في منطق القراءة أو الاعتماد أو الحفظ — بيستخدم نفس الحالة
+   اللي القارئ بيستخدمها (rows) وبيعيد رسم اللوحة بنفس دالة العرض.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var KEY = 'bkAiRecentReadsV1';
+  var MAX = 3;
+  var snaps = [];
+
+  function txt(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function adminOn() {
+    if (document.body && document.body.classList.contains('bkembed2')) return false;
+    var c = document.getElementById('priceTypeCheckbox');
+    return !!(c && c.checked);
+  }
+  function reader() { return (window.__bkNewInvoice && window.__bkNewInvoice.rows) ? window.__bkNewInvoice : null; }
+
+  function load() {
+    try { snaps = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { snaps = []; }
+    if (!(snaps instanceof Array)) snaps = [];
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(snaps.slice(0, MAX))); } catch (e) {}
+  }
+  function sig(rows) {
+    if (!rows || !rows.length) return '';
+    var a = txt(rows[0] && rows[0].name), b = txt(rows[rows.length - 1] && rows[rows.length - 1].name);
+    return rows.length + '|' + a + '|' + b;
+  }
+  function cleanRows(rows) {
+    return (rows || []).filter(function (r) { return r && (txt(r.name) || txt(r.code)); });
+  }
+
+  /* آخر ٣ قراءات من الجلسة (بتتسجل لوحدها أول ما القراءة تظهر في الجدول) */
+  function capture() {
+    var api = reader();
+    if (!api) return;
+    var rows = cleanRows(api.rows());
+    if (rows.length < 2) return;
+    var info = {};
+    try { info = api.info ? (api.info() || {}) : {}; } catch (e) {}
+    var file = txt(info.file) || 'قراءة';
+    var s = sig(rows);
+    if (snaps.length && sig(snaps[0].rows) === s && snaps[0].file === file) return;
+    snaps = snaps.filter(function (x) { return !(x.file === file && sig(x.rows) === s); });
+    snaps.unshift({ file: file, rows: JSON.parse(JSON.stringify(rows)), ts: Date.now() });
+    snaps = snaps.slice(0, MAX);
+    save();
+    paint();
+  }
+
+  /* لو لسه مفيش قراءات مسجلة: نعرض فواتير الشيت (نفس التلاتة اللي في شاشة الفواتير) */
+  function tabEntries() {
+    var a = window.bkInvoiceApprove && window.bkInvoiceApprove.api;
+    if (!a || !a.list) return [];
+    return (a.list() || []).map(function (inv) {
+      return {
+        file: inv.name, ts: 0, fromTab: true,
+        rows: (inv.lines || []).map(function (l) {
+          return { code: l.code, name: l.name, qty: String(l.qty == null ? '' : l.qty), pub: String(l.price == null ? '' : l.price),
+            cov: '', total: String(l.total == null ? '' : l.total), flag: 'ok' };
+        })
+      };
+    });
+  }
+  function entries() {
+    var out = [], seen = {};
+    snaps.forEach(function (s) { var k = txt(s.file); if (!k || seen[k]) return; seen[k] = 1; out.push(s); });
+    tabEntries().forEach(function (t) { var k = txt(t.file); if (!k || seen[k]) return; seen[k] = 1; out.push(t); });
+    return out.slice(0, MAX);
+  }
+
+  function currentName() {
+    try {
+      var st = window.bkInvoiceState ? window.bkInvoiceState() : null;
+      if (st && st.fileName) return txt(st.fileName);
+    } catch (e) {}
+    if (snaps.length) return snaps[0].file;
+    var e = entries();
+    return e.length ? e[0].file : '';
+  }
+
+  /* ---------- الزرار ---------- */
+  function paint() {
+    var b = document.getElementById('bkAiSwitchBtn');
+    if (!b) return;
+    var n = entries().length;
+    b.innerHTML = '<span>🕘 آخر الفواتير</span>' +
+      '<span class="cur">' + esc(currentName() || '—') + '</span>' +
+      '<span class="n">' + n + '</span>';
+    b.disabled = n < 2;
+    b.style.opacity = n < 2 ? '.55' : '1';
+    b.title = 'بدّل بين آخر ' + n + ' فاتورة مقروءة';
+  }
+
+  function ensureBtn() {
+    if (!adminOn()) return;
+    var panel = document.getElementById('bkAiPanel');
+    if (!panel) return;
+    var bar = panel.querySelector('div[style*="border-bottom:1px solid #f1f5f9"]');
+    if (!bar) return;
+    if (document.getElementById('bkAiSwitchBtn')) { paint(); return; }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'bkAiSwitchBtn';
+    b.onclick = toggleMenu;
+    bar.appendChild(b);
+    paint();
+    watch(panel);
+  }
+
+  /* أول ما القراءة تظهر في اللوحة بنسجّلها على طول */
+  var watching = false, capT = null;
+  function watch(panel) {
+    if (watching || !panel || !window.MutationObserver) return;
+    watching = true;
+    try {
+      new MutationObserver(function () {
+        if (capT) return;
+        capT = setTimeout(function () { capT = null; try { capture(); } catch (e) {} }, 250);
+      }).observe(panel, { childList: true, subtree: true, characterData: true });
+    } catch (e) { watching = false; }
+  }
+
+  /* ---------- القايمة ---------- */
+  function closeMenu() {
+    var m = document.getElementById('bkAiSwitchMenu');
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+  function toggleMenu(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    if (document.getElementById('bkAiSwitchMenu')) { closeMenu(); return; }
+    var list = entries();
+    if (list.length < 2) return;
+    var btn = document.getElementById('bkAiSwitchBtn');
+    var m = document.createElement('div');
+    m.id = 'bkAiSwitchMenu';
+    m.innerHTML = '<div class="hd">آخر ' + list.length + ' فاتورة مقروءة — اختار اللي تعرض سطورها</div>' +
+      list.map(function (s, i) {
+        var when = '';
+        if (s.ts) { try { when = new Date(s.ts).toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch (e) { when = ''; } }
+        return '<button type="button" data-i="' + i + '" class="' + (i === 0 ? 'on' : '') + '">' +
+          esc(s.file) + '<span class="m">' + s.rows.length + ' سطر' + (when ? ' · ' + esc(when) : '') + '</span></button>';
+      }).join('');
+    document.body.appendChild(m);
+    var r = btn ? btn.getBoundingClientRect() : { left: 40, bottom: 80 };
+    var w = m.offsetWidth, h = m.offsetHeight;
+    var left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+    var top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    m.style.left = left + 'px';
+    m.style.top = top + 'px';
+
+    Array.prototype.forEach.call(m.querySelectorAll('button[data-i]'), function (b2) {
+      b2.onclick = function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var s = list[Number(b2.getAttribute('data-i'))];
+        closeMenu();
+        applyEntry(s);
+      };
+    });
+    setTimeout(function () {
+      document.addEventListener('click', function h(ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('#bkAiSwitchMenu, #bkAiSwitchBtn')) return;
+        document.removeEventListener('click', h, true);
+        closeMenu();
+      }, true);
+    }, 0);
+  }
+
+  /* ---------- التبديل: نفس الحالة اللي القارئ بيستخدمها ---------- */
+  function applyEntry(s) {
+    if (!s || !s.rows) return;
+    var st = null;
+    try { st = window.bkInvoiceState ? window.bkInvoiceState() : null; } catch (e) {}
+    if (!st) { return; }
+    st.rows = JSON.parse(JSON.stringify(s.rows));
+    try { if (s.file) st.fileName = s.file; } catch (e) {}
+    /* نعيد رسم لوحة القراءة من نفس الحالة (نفس زرار العرض «قراءة») */
+    try {
+      var seg = document.querySelector('.bkseg[data-key="view"] button[data-val="ai"]');
+      if (seg) seg.click();
+    } catch (e0) {}
+    setTimeout(function () { ensureBtn(); paint(); }, 180);
+    if (s.fromTab) {
+      /* الفاتورة دي من تابات الشيت: نعرض اسمها في نفس السطر اللي بيقول كام سطر مستخرج */
+      var stat = document.getElementById('bkAiStat');
+      if (stat) stat.textContent = s.rows.length + ' سطر مستخرج · من تاب الفاتورة ' + s.file;
+    }
+    setTimeout(paint, 120);
+  }
+
+  /* ---------- تشغيل ---------- */
+  function tick() {
+    try {
+      if (!adminOn()) return;
+      ensureBtn();
+      capture();
+    } catch (e) {}
+  }
+  load();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setInterval(tick, 1500); });
+  else setInterval(tick, 1500);
+
+  window.bkAiSwitch = { entries: entries, apply: applyEntry, capture: capture };
 })();
 </script>
 
