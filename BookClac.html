@@ -9,7 +9,8 @@
     <script>
       /* المكتبات التقيلة بتتحمّل وقت الحاجة بس — مش بتحجب ظهور الصفحة
          وبتتقرا من فولدر vendor جوه الموقع نفسه، مش من سيرفر خارجي */
-      window.__bkLibTimeoutMs = 20000;
+      window.__bkLibTimeoutMs = 60000;
+      window.__bkLibRetryTimeoutMs = 25000;
       window.__bkLibCache = {};
       window.__bkLib = function (name) {
         /* فولدر vendor الأول (من نفس الموقع، من غير نت خارجي)، والسيرفر الخارجي احتياطي بس */
@@ -22,18 +23,22 @@
         if (!srcs) return Promise.reject(new Error('unknown lib ' + name));
         if (window.__bkLibCache[name]) return window.__bkLibCache[name];
         window.__bkLibCache[name] = new Promise(function (res, rej) {
-          var idx = -1, u = '', done = false, tm = null;
-          /* بنجرب المصادر بالترتيب: لو vendor فشل أو خلص وقته، بنروح للسيرفر الخارجي */
+          var idx = -1, u = '', done = false, tm = null, pass = 0;
+          /* بنجرب المصادر بالترتيب: لو vendor فشل أو خلص وقته، بنروح للسيرفر الخارجي
+             ولو الاتنين فشلوا، بنعيد المحاولة مرة تانية (بمهلة أقصر) قبل ما نعلن الفشل */
           var loadNext = function () {
             idx++;
-            if (idx >= srcs.length) { delete window.__bkLibCache[name]; rej(new Error('مش قادر أحمّل ' + name + ' (' + srcs.join(' · ') + ')')); return; }
+            if (idx >= srcs.length) {
+              if (pass === 0) { pass = 1; idx = 0; }
+              else { delete window.__bkLibCache[name]; rej(new Error('مش قادر أحمّل ' + name + ' (' + srcs.join(' · ') + ')')); return; }
+            }
             u = srcs[idx];
             var sc = document.createElement('script');
             sc.src = u; sc.async = true;
             sc.onload = function () { if (done) return; done = true; clearTimeout(tm); res(true); };
             sc.onerror = function () { clearTimeout(tm); loadNext(); };
             /* مهلة لكل مصدر: لو اتأخر، بنجرب اللي بعده بدل ما الصفحة تعلّق */
-            tm = setTimeout(function () { if (done) return; try { sc.onload = sc.onerror = null; } catch (e) {} loadNext(); }, window.__bkLibTimeoutMs);
+            tm = setTimeout(function () { if (done) return; try { sc.onload = sc.onerror = null; } catch (e) {} loadNext(); }, pass === 0 ? window.__bkLibTimeoutMs : window.__bkLibRetryTimeoutMs);
             document.head.appendChild(sc);
           };
           loadNext();
@@ -883,14 +888,14 @@ body.bk-editing #editItemActions .bk-acancel{flex:0 0 34%;padding:12px;}
         let lastModifiedItemId = null;
         let isAuthorizedForPurchase = false;
 
-        window.addEventListener('DOMContentLoaded', async () => {
+        async function bkBootLoad() {
             try {
                 let response = null;
                 /* بعد إعادة المصنع: الملف لسه بيتنشر على جيت هب — بنقراه من المصدر الخام على طول */
                 try {
                     const ar = Number(localStorage.getItem('bkAfterReset') || 0);
                     if (ar && (Date.now() - ar) < 10 * 60 * 1000) {
-                        const rr = await fetch('https://raw.githubusercontent.com/mktbmix/mktbtmix/main/BookClac.xlsx?t=' + Date.now(), { cache: 'no-store' });
+                        const rr = await fetch('https://raw.githubusercontent.com/hamdiheikal/mktbtmix/main/BookClac.xlsx?t=' + Date.now(), { cache: 'no-store' });
                         if (rr.ok) response = rr;
                     }
                 } catch (eAR2) {}
@@ -917,7 +922,8 @@ body.bk-editing #editItemActions .bk-acancel{flex:0 0 34%;padding:12px;}
                     </div>
                 `;
             }
-        });
+        }
+        window.addEventListener('DOMContentLoaded', function () { bkBootLoad(); });
 
         function toggleHeaderStickiness() {
             let header = document.getElementById('topHeader');
@@ -1050,7 +1056,16 @@ body.bk-editing #editItemActions .bk-acancel{flex:0 0 34%;padding:12px;}
                 bkToast && bkToast('مش قادر أحمّل قارئ الأكسيل — اتأكد من النت', 'warn', 7000);
                 /* رسالة واضحة بدل ما الصفحة تفضل على «انتظر جارى تحميل الاصناف» */
                 var _wF = document.getElementById('sectionsWrapper');
-                if (_wF) _wF.innerHTML = '<div style="width:100%;text-align:center;font-weight:bold;color:#b91c1c;font-size:16px;padding:20px;">⚠️ مش قادر أحمّل قارئ الأكسيل (vendor/xlsx.full.min.js). اعمل تحديث للصفحة، ولو المشكلة فضلت كلّمنا على واتساب المكتبة.</div>';
+                if (_wF) {
+                    _wF.innerHTML = '<div style="width:100%;text-align:center;font-weight:bold;color:#b91c1c;font-size:16px;padding:20px;">⚠️ مش قادر أحمّل قارئ الأكسيل (vendor/xlsx.full.min.js). اتأكد من النت وجرّب تاني.<div style="margin-top:14px"><button type="button" id="bkRetryLibBtn" style="border:0;background:#16a34a;color:#fff;font-family:inherit;font-size:16px;font-weight:bold;padding:12px 26px;border-radius:12px;cursor:pointer">🔄 حاول تاني</button></div></div>';
+                    var _rb = document.getElementById('bkRetryLibBtn');
+                    if (_rb) _rb.onclick = function () {
+                        window.__bkLibFailed = false;
+                        try { delete window.__bkLibCache['xlsx']; } catch (eR0) {}
+                        _wF.innerHTML = '<div style="width:100%;text-align:center;font-weight:bold;color:#047857;font-size:18px;padding:20px;">انتظر جارى تحميل الاصناف...</div>';
+                        if (typeof bkBootLoad === 'function') bkBootLoad();
+                    };
+                }
                 return;
             }
             originalExcelData = new Uint8Array(data.slice(0));
@@ -4331,7 +4346,7 @@ function bkHBarBind() {
         }
 
         /* ===== الحفظ على الموقع — نفس مفتاح الحفظ بتاع صفحة العروض ===== */
-        var GH_OWNER = 'mktbmix';
+        var GH_OWNER = 'hamdiheikal';
         var GH_REPO = 'mktbtmix';
         var GH_BRANCH = 'main';
         var GH_XLSX_PATH = 'BookClac.xlsx';
@@ -5989,7 +6004,7 @@ function bkHBarBind() {
 <style id="pnavplacecss">.pnav.inbar{position:static;top:auto;right:auto;margin:0;flex:0 0 auto;}.pnav.inhead{position:absolute;top:6px;right:8px;z-index:50;}header{position:relative;}.pnav.incard{position:absolute;top:8px;right:8px;z-index:50;}.card{position:relative;}</style>
 <script id="bkaddjs">
 function mktbImgURL(p){if(!p)return '';var u=String(p).trim();if(/^https?:/i.test(u))return u;
-  return 'https://mktbmix.github.io/mktbtmix/'+u.replace(/^\.\.\//,'').replace(/^\.\//,'').replace(/^\//,'');}
+  return 'https://hamdiheikal.github.io/mktbtmix/'+u.replace(/^\.\.\//,'').replace(/^\.\//,'').replace(/^\//,'');}
 function mktbPaintBadge(){try{var c=JSON.parse(localStorage.getItem('mktb_cart')||'[]'),n=0,i;
   n=c.length;
   var b=document.querySelector('.pnav-basket .bcount');if(b&&n>0){b.textContent=n;b.style.display='block';}}catch(e){}}
@@ -8937,7 +8952,7 @@ mktbPaintBadge();
 <script id="bkbackup-js">
 /* ===== نسخ احتياطية تلقائية لملف الأكسيل + الرجوع لأي نسخة (وضع الأدمن) ===== */
 (function () {
-  var OWNER = 'mktbmix', REPO = 'mktbtmix', BR = 'main';
+  var OWNER = 'hamdiheikal', REPO = 'mktbtmix', BR = 'main';
   var SHEET = 'BookClac.xlsx', BACKUP = 'BookClac-backup-last.xlsx';
   function tok() { try { return localStorage.getItem('offersGhToken') || ''; } catch (e) { return ''; } }
   function hdrs(extra) {
@@ -9118,7 +9133,7 @@ mktbPaintBadge();
 <script id="bkfactory-js">
 /* ===== استعادة بيانات المصنع: تفريغ الخلايا الرقمية + مسح بيانات البرنامج في المتصفح ===== */
 (function () {
-  var OWNER = 'mktbmix', REPO = 'mktbtmix', BR = 'main';
+  var OWNER = 'hamdiheikal', REPO = 'mktbtmix', BR = 'main';
   var SHEET = 'BookClac.xlsx';
   /* النسخة الأساسية المعتمدة: إعادة المصنع بترجّع BookClac.xlsx منها، والملف ده مبيتكتبش عليه أبدًا */
   var BASELINE_FILE = 'BookClac-baseline.xlsx';

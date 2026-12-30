@@ -596,7 +596,7 @@
           var tok = '';
           try { tok = localStorage.getItem('offersGhToken') || localStorage.getItem('bkInboxToken') || ''; } catch (eTk) {}
           if (!tok) throw new Error('مفيش مفتاح حفظ للموقع — سجّله الأول');
-          var api = 'https://api.github.com/repos/mktbmix/mktbtmix/contents/BookClac.xlsx';
+          var api = 'https://api.github.com/repos/hamdiheikal/mktbtmix/contents/BookClac.xlsx';
           var g0 = await fetch(api + '?ref=main&t=' + Date.now(), { headers: { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json' } });
           var sha = '';
           try { var j0 = await g0.json(); sha = (j0 && j0.sha) || ''; } catch (eJ) {}
