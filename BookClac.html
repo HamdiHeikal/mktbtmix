@@ -1053,7 +1053,6 @@ body.bk-editing #editItemActions .bk-acancel{flex:0 0 34%;padding:12px;}
                 if (_wF) _wF.innerHTML = '<div style="width:100%;text-align:center;font-weight:bold;color:#b91c1c;font-size:16px;padding:20px;">⚠️ مش قادر أحمّل قارئ الأكسيل (vendor/xlsx.full.min.js). اعمل تحديث للصفحة، ولو المشكلة فضلت كلّمنا على واتساب المكتبة.</div>';
                 return;
             }
-            try { await window.__bkLib('exceljs'); } catch (eL2) {}
             originalExcelData = new Uint8Array(data.slice(0));
             workbookData = XLSX.read(data, {type: 'array'});
             let firstSheetName = workbookData.SheetNames[0];
@@ -1071,13 +1070,6 @@ body.bk-editing #editItemActions .bk-acancel{flex:0 0 34%;padding:12px;}
                 return !bkIsSummaryLabel(nm);
             });
 
-            /* قارئ ExcelJS بيتكسّر مع الملفات اللي فيها مسارات علاقات مطلقة (/xl/...)
-               فشله مايوقفش تحميل الكتالوج — الصفحة والكروت تكمل عادي */
-            try {
-                excelJSWorkbook = new ExcelJS.Workbook();
-                await excelJSWorkbook.xlsx.load(data);
-                excelJSWorksheet = excelJSWorkbook.worksheets[0];
-            } catch (eEJ) { excelJSWorkbook = null; excelJSWorksheet = null; console.warn('exceljs load', eEJ); }
             
             /* قارئ الأكسيل بيفكّ الرموز الرقمية في الملف (&#127890; = 🎒) بالـ 16 بت بس،
                فالرمز العالي بيرجع U+F392 بدل U+1F392. نرجّعه لأصله قبل أي استخدام أو كتابة. */
