@@ -3429,7 +3429,8 @@ function nbPick(sel){
 
   function notifyFrame() {
     var f = byId('booksFrame');
-    if (f && f.contentWindow) { try { f.contentWindow.postMessage({ bkAdmin: isAdmin() }, '*'); } catch (e) {} }
+    /* قسم الكتب الخارجية: أدوات التعديل مخفية دايماً — بنبعت bkAdmin=false مهما كان وضع الأدمن */
+    if (f && f.contentWindow) { try { f.contentWindow.postMessage({ bkAdmin: false }, '*'); } catch (e) {} }
   }
 
   function start() {
