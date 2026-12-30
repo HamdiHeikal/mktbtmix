@@ -7308,6 +7308,7 @@ mktbPaintBadge();
       '<button type="button" data-val="ai" title="العرض بالـAI — اقرأ الفاتورة وأنا أملّي البنود" style="border:0;padding:5px 12px;font-family:inherit;font-weight:800;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><span class="bkAiLogo" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:900;letter-spacing:.6px;line-height:1.5">AI</span><span>قراءة</span></button>' +
       '</span></span>' +
       '<span id="bkAiReadWrap" style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+      '<button type="button" id="bkAiReadTop" title="اقرأ الفاتورة بعين الـAI (محرك arabic-ocr-nano)" style="border:1.5px solid #7c3aed;border-radius:999px;background:#f5f3ff;color:#6d28d9;font-family:inherit;font-weight:900;font-size:12px;padding:6px 13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">👁️ اقرأ بعينك</button>' +
       '<span id="bkLastSlot" style="display:inline-flex;align-items:center;"></span></span>';
     host.parentNode.insertBefore(bar, host);
     /* كل مفتاح بيسمع على نفسه — السويتش بيتنقل للشريط العلوي بعد كده، فالليسنر على الشريط مايوصلهوش */
@@ -7478,6 +7479,11 @@ mktbPaintBadge();
 
     var tools =
       '<div style="display:flex;gap:8px;flex-wrap:wrap;padding:11px 14px;background:#fff;border-bottom:1px solid #f1f5f9">' +
+      aiBtn('bkAiUpload', '\ud83d\udce4', 'رفع صورة/ملف الفاتورة', '#0ea5e9', '#fff') +
+      aiBtn('bkAiCam', '\ud83d\udcf7', 'كاميرا', '#0f766e', '#fff') +
+      aiBtn('bkAiRead', '\ud83d\udc41\ufe0f', 'اقرأ بعينك', 'linear-gradient(135deg,#7c3aed,#4f46e5)', '#fff') +
+      aiBtn('bkAiPrompt', '\ud83e\uddfe', 'البرومبت', '#f5f3ff', '#6d28d9', '#c4b5fd') +
+      aiBtn('bkAiEdit', '\u270f\ufe0f', 'افتحها في الفاتورة', '#fff', '#0f766e', '#0f766e') +
       aiBtn('bkAiSave', '\ud83d\udcbe', 'اعتماد الفاتورة', '#16a34a', '#fff') +
       '</div>';
 
@@ -11924,7 +11930,9 @@ body.bkrv-on #sectionsWrapper{display:none!important;}
           '<div id="bkrvActs">' +
             '<button type="button" data-a="upload">📤 رفع صورة/ملف الفاتورة</button>' +
             '<button type="button" data-a="cam">📷 كاميرا</button>' +
+            '<button type="button" data-a="read">👁️ اقرأ بعينك</button>' +
             '<button type="button" data-a="approve">✅ اعتماد الفاتورة</button>' +
+            '<button type="button" data-a="save">💾 حفظ</button>' +
             '<button type="button" data-a="back" id="bkrvBack">↩ رجوع للكروت</button>' +
           '</div>' +
         '</div>' +
@@ -12358,9 +12366,9 @@ body.bkrv-on #sectionsWrapper{display:none!important;}
     b.innerHTML = '<span>🕘 آخر الفواتير</span>' +
       '<span class="cur">' + esc(currentName() || '—') + '</span>' +
       '<span class="n">' + n + '</span>';
-    b.disabled = false;
-    b.style.opacity = '1';
-    b.title = n ? ('بدّل بين آخر ' + n + ' فاتورة مقروءة') : 'مفيش فواتير مقروءة لسه';
+    b.disabled = n < 2;
+    b.style.opacity = n < 2 ? '.55' : '1';
+    b.title = 'بدّل بين آخر ' + n + ' فاتورة مقروءة';
   }
 
   function ensureBtn() {
@@ -12374,9 +12382,7 @@ body.bkrv-on #sectionsWrapper{display:none!important;}
     b.type = 'button';
     b.id = 'bkAiSwitchBtn';
     b.onclick = toggleMenu;
-    /* مكانه: بين «اقرأ بعينك» و«اعتماد الفاتورة» (مكان «افتحها في الفاتورة» القديم) */
-    var save = document.getElementById('bkAiSave');
-    if (save && save.parentNode === bar) bar.insertBefore(b, save); else bar.appendChild(b);
+    bar.appendChild(b);
     paint();
     watch(panel);
   }
@@ -12762,12 +12768,6 @@ body.bkrv-on #sectionsWrapper{display:none!important;}
 })();
 </script>
 
-<style id="bkdedupe-css">
-/* تكرار اتشال بقرار المستخدم: الزرار اللي بيؤدي نفس الغرض يفضل في مكان واحد */
-#bkLastBtn{display:none!important;}    /* 📂 آخر فاتورة — البديل: 🕘 آخر الفواتير */
-#bkNewInvBtn{display:none!important;}  /* 📄 الفاتورة الجديدة — البديل: 📤 رفع فاتورة */
-#invRevBtn{display:none!important;}    /* 🧾 الفواتير القديمة — البديل: 📄 الفواتير */
-</style>
 <style id="bkreadimg-css">
 body.bkreadimg .mini-invoice-preview{max-height:none!important;overflow:visible!important;padding:0!important;
   display:block!important;min-width:0!important;background:#fff!important;border:2px solid #0f766e!important;}
@@ -12958,18 +12958,6 @@ body.bkreadimg.bkreadimg-off #bkReadImgHost{display:none;}
     if (nm !== ST.lastKey) { ST.lastKey = nm; load(nm); }
     paintPages();
   }
-
-  /* إخفاء الزراير المكررة اللي بيعملها الموديول (بيحط display مهم على العنصر نفسه) */
-  var HIDE_IDS = ['invRevBtn', 'bkLastBtn', 'bkNewInvBtn'];
-  function hideDupes() {
-    HIDE_IDS.forEach(function (id) {
-      var e = document.getElementById(id);
-      if (!e) return;
-      try { if (getComputedStyle(e).display !== 'none') e.style.setProperty('display', 'none', 'important'); } catch (err) {}
-    });
-  }
-  setInterval(hideDupes, 500);
-  document.addEventListener('DOMContentLoaded', hideDupes);
 
   setInterval(tick, 700);
   document.addEventListener('DOMContentLoaded', tick);
