@@ -7,23 +7,36 @@
     <link href="fonts/cairo.css" rel="stylesheet">
     <script src="BookMatch.js?v=27"></script>
     <script>
-      /* المكتبات التقيلة بتتحمّل وقت الحاجة بس — مش بتحجب ظهور الصفحة */
+      /* المكتبات التقيلة بتتحمّل وقت الحاجة بس — مش بتحجب ظهور الصفحة
+         وبتتقرا من فولدر vendor جوه الموقع نفسه، مش من سيرفر خارجي */
+      window.__bkLibTimeoutMs = 20000;
       window.__bkLibCache = {};
       window.__bkLib = function (name) {
+        /* فولدر vendor الأول (من نفس الموقع، من غير نت خارجي)، والسيرفر الخارجي احتياطي بس */
         var urls = {
-          xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-          exceljs: 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
-          jszip: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'
+          xlsx: ['vendor/xlsx.full.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'],
+          exceljs: ['vendor/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'],
+          jszip: ['vendor/jszip.min.js', 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js']
         };
-        var u = urls[name];
-        if (!u) return Promise.reject(new Error('unknown lib ' + name));
+        var srcs = urls[name];
+        if (!srcs) return Promise.reject(new Error('unknown lib ' + name));
         if (window.__bkLibCache[name]) return window.__bkLibCache[name];
         window.__bkLibCache[name] = new Promise(function (res, rej) {
-          var sc = document.createElement('script');
-          sc.src = u; sc.async = true;
-          sc.onload = function () { res(true); };
-          sc.onerror = function () { delete window.__bkLibCache[name]; rej(new Error('مش قادر أحمّل ' + name)); };
-          document.head.appendChild(sc);
+          var idx = -1, u = '', done = false, tm = null;
+          /* بنجرب المصادر بالترتيب: لو vendor فشل أو خلص وقته، بنروح للسيرفر الخارجي */
+          var loadNext = function () {
+            idx++;
+            if (idx >= srcs.length) { delete window.__bkLibCache[name]; rej(new Error('مش قادر أحمّل ' + name + ' (' + srcs.join(' · ') + ')')); return; }
+            u = srcs[idx];
+            var sc = document.createElement('script');
+            sc.src = u; sc.async = true;
+            sc.onload = function () { if (done) return; done = true; clearTimeout(tm); res(true); };
+            sc.onerror = function () { clearTimeout(tm); loadNext(); };
+            /* مهلة لكل مصدر: لو اتأخر، بنجرب اللي بعده بدل ما الصفحة تعلّق */
+            tm = setTimeout(function () { if (done) return; try { sc.onload = sc.onerror = null; } catch (e) {} loadNext(); }, window.__bkLibTimeoutMs);
+            document.head.appendChild(sc);
+          };
+          loadNext();
         });
         return window.__bkLibCache[name];
       };
@@ -893,6 +906,7 @@ body.bk-editing #editItemActions .bk-acancel{flex:0 0 34%;padding:12px;}
                 if (!response.ok) throw new Error("File not found");
                 let data = await response.arrayBuffer();
                 await parseExcelData(data);
+                if (window.__bkLibFailed) return;   /* قارئ الأكسيل مش موجود — الرسالة ظاهرة في الصفحة، مش نمسحها */
                 try { localStorage.removeItem('bkAfterReset'); } catch (eAR3) {}
                 try { await bkLoadHidden(); renderStore(bkMode || 'grade'); calculateTotals(); } catch (eH) { console.warn('hidden', eH); }
             } catch (e) {
@@ -1029,7 +1043,16 @@ body.bk-editing #editItemActions .bk-acancel{flex:0 0 34%;padding:12px;}
         }
 
         async function parseExcelData(data) {
-            try { await window.__bkLib('xlsx'); } catch (eL1) { bkToast && bkToast('مش قادر أحمّل قارئ الأكسيل — اتأكد من النت', 'warn', 7000); return; }
+            window.__bkLibFailed = false;
+            try { await window.__bkLib('xlsx'); } catch (eL1) {
+                console.error('bkLib xlsx', eL1);
+                window.__bkLibFailed = true;
+                bkToast && bkToast('مش قادر أحمّل قارئ الأكسيل — اتأكد من النت', 'warn', 7000);
+                /* رسالة واضحة بدل ما الصفحة تفضل على «انتظر جارى تحميل الاصناف» */
+                var _wF = document.getElementById('sectionsWrapper');
+                if (_wF) _wF.innerHTML = '<div style="width:100%;text-align:center;font-weight:bold;color:#b91c1c;font-size:16px;padding:20px;">⚠️ مش قادر أحمّل قارئ الأكسيل (vendor/xlsx.full.min.js). اعمل تحديث للصفحة، ولو المشكلة فضلت كلّمنا على واتساب المكتبة.</div>';
+                return;
+            }
             try { await window.__bkLib('exceljs'); } catch (eL2) {}
             originalExcelData = new Uint8Array(data.slice(0));
             workbookData = XLSX.read(data, {type: 'array'});
@@ -2724,7 +2747,7 @@ function bkHBarBind() {
                    عشان مايرجعش تاني لأي مستخدم */
                 try {
                     /* (تعديل ٧) تاب «الإجماليات» بيتولّد في bkApplyTotalsSheet في نفس الحفظ، فشيله هنا
-                       كان بيرجع تاني. اخترنا نسيب التاب (مش نشيله) عشان السلوك يبقى واحد. */
+                       كان بيرجع تاني. اخترنا نسيب التاب عشان السلوك يبقى واحد. */
                     var __spmF = null, __rspF = null;
                     if (__spmF && __rspF) {
                         var __mapT = await __spmF(zip);
@@ -2747,10 +2770,10 @@ function bkHBarBind() {
                     let BK_ALWAYS_DELETE = ['إمتحان دراسات ⬅️ بدون خصم', 'الإمتحان عربي ⬅️ 205'];
                     /* أكواد الـ13 صنف اللي اتضافوا بزر «صنف جديد» واتشالوا بطلب المستخدم (29/12) —
                        بتتشال مع كل حفظ عشان ما ترجعش من نسخة الدرايف */
-                    let BK_ALWAYS_DELETE_CODES = ['254', '251', '257', '662', '659', '4800329', '4801039', '651', '652', '671', '672', '673', '1583'];
-                    /* (تعديل ١) الأكواد دي بتتعلم _deleted على الأصناف نفسها، والصفوف بيتشال منها بعد كده
-                       في بلوك _deleted اللي بيظبط endRow و dataRowEnd وبيشيل الصنف من globalExcelData.
-                       قبل كده كانت بتتشال من الـXML هنا لوحدها، فالكميات والأغلفة بتتزحلق لكل صنف تحتها. */
+                    let BK_ALWAYS_DELETE_CODES = [];
+                    /* (تعديل ١) أي كود في القايمة دي بيتعلم _deleted على الصنف نفسه، والحذف الفعلي
+                       بيحصل في بلوك _deleted اللي بيظبط endRow و dataRowEnd وبيشيل الصنف من globalExcelData.
+                       الحذف المباشر من الـXML هنا كان بيزحلق كميات وأغلفة كل صنف تحت أول صف محذوف. */
                     try {
                         var __adcWant = {};
                         BK_ALWAYS_DELETE_CODES.forEach(function (c) { __adcWant[String(c).trim()] = true; });
@@ -2758,6 +2781,7 @@ function bkHBarBind() {
                             if (itx && __adcWant[String(itx.itemCode == null ? '' : itx.itemCode).trim()]) itx._deleted = true;
                         });
                     } catch (eADC) { console.warn('always delete codes', eADC); }
+                    codes = codes.concat([]);
                     let delNames = (window.__bkPendingDeleteNames || []).slice().concat(BK_ALWAYS_DELETE);
                     if (!codes.length && !delNames.length) return;
                     let wanted = {}, wantedNames = {}, removed = [];
@@ -2973,7 +2997,7 @@ function bkHBarBind() {
                 }
 
                 /* (تعديل ٢) آخر صف فيه اسم صنف فعلي هو مرجع نهاية البيانات — مش تعريف الجدول.
-                   ورقة 1 مفيهاش جدول إكسل، فالكود بيبني جدول وهمي بمرجع A1:L196 مع إن الأصناف أقل،
+                   ورقة 1 مفيهاش جدول إكسل، فالكود بيبني جدول وهمي بمرجع أكبر من عدد الأصناف،
                    واللوبس كانت بتلف على صفوف فاضية وتكتب فيها. */
                 (function () {
                     try {
@@ -5753,12 +5777,12 @@ function bkHBarBind() {
             if (!it) return true;
             if (it.nameMissing) return true;
             /* (تعديل ٤) الصنف يظهر لو عنده سعر بيع بعد الخصم حتى لو سعر الغلاف لسه فاضي */
-            var aN = Number(it.priceAfter);
-            var hasAfterPrice = isFinite(aN) && aN > 0;
+            var __aN = Number(it.priceAfter);
+            var __hasAfterPrice = isFinite(__aN) && __aN > 0;
             var raw = String(it.rawPriceBefore == null ? '' : it.rawPriceBefore).trim();
-            if (raw === '' || raw === '0' || raw === '0.0' || raw === '0.00' || raw === 'لسة منزلش' || raw === 'ما نزلش') return !hasAfterPrice;
+            if (raw === '' || raw === '0' || raw === '0.0' || raw === '0.00' || raw === 'لسة منزلش' || raw === 'ما نزلش') return !__hasAfterPrice;
             var n = Number(it.priceBefore);
-            if (!isFinite(n) || n <= 0) return !hasAfterPrice;
+            if (!isFinite(n) || n <= 0) return !__hasAfterPrice;
             return false;
         }
         function renderStore(mode) {
@@ -8185,16 +8209,17 @@ mktbPaintBadge();
     if (pdfP) return pdfP;
     pdfP = new Promise(function (res, rej) {
       if (window.pdfjsLib) {
-        try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch (e) {}
+        try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; } catch (e) {}
         res(window.pdfjsLib); return;
       }
       var s = document.createElement('script');
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      /* pdf.js محلي من vendor الأول، والسيرفر الخارجي احتياطي بس */
+      s.src = (window.__bkPdfSrc || 'vendor/pdf.min.js');
       s.onload = function () {
         var tries = 0;
         (function waitLib() {
           if (window.pdfjsLib && window.pdfjsLib.getDocument) {
-            try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch (e) {}
+            try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; } catch (e) {}
             res(window.pdfjsLib);
             return;
           }
@@ -8202,7 +8227,16 @@ mktbPaintBadge();
           setTimeout(waitLib, 150);
         })();
       };
-      s.onerror = function () { rej(new Error('مش عارف أحمّل عارض الـPDF')); };
+      s.onerror = function () {
+        /* vendor/pdf.min.js مش موجود؟ بنجرب السيرفر الخارجي مرة واحدة */
+        if (!window.__bkPdfSrc) {
+          window.__bkPdfSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+          pdfP = null;
+          ensurePdf().then(res, rej);
+          return;
+        }
+        rej(new Error('مش عارف أحمّل عارض الـPDF'));
+      };
       document.head.appendChild(s);
     });
     return pdfP;

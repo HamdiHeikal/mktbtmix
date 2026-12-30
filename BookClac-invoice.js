@@ -236,12 +236,20 @@
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     return new Promise(function (res, rej) {
       var s = document.createElement('script');
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      /* pdf.js محلي من vendor الأول، والسيرفر الخارجي احتياطي بس */
+      s.src = (window.__bkPdfSrc || 'vendor/pdf.min.js');
       s.onload = function () {
-        try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch (e) {}
+        try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; } catch (e) {}
         res(window.pdfjsLib);
       };
-      s.onerror = function () { rej(new Error('مش قادر أحمّل قارئ الـPDF — اتأكد من النت')); };
+      s.onerror = function () {
+        if (!window.__bkPdfSrc) {
+          window.__bkPdfSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+          ensurePdfJs().then(res, rej);
+          return;
+        }
+        rej(new Error('مش قادر أحمّل قارئ الـPDF — اتأكد من النت'));
+      };
       document.head.appendChild(s);
     });
   }
