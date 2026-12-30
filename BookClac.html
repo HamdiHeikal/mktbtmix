@@ -5841,6 +5841,9 @@ function bkHBarBind() {
 
             sortedGroupNames.forEach(groupName => {
                 if (bkIsSummaryLabel(groupName) || groupName.toLowerCase().includes('اجمالى') || groupName.toLowerCase().includes('إجمالي')) return;
+                /* أي عمود/قسم فاضي (صفر أصناف ظاهرة) ميتعرضش خالص — في وضع العميل وفي وضع الأدمن.
+                   عشان تنزّل أول صنف في قسم لسه فاضي (زي «مراجعات»): استخدم قايمة الصف في محرر الكارت. */
+                if (!groups[groupName] || !groups[groupName].length) return;
 
                 let columnDiv = document.createElement('div');
                 columnDiv.className = 'category-column';
@@ -10251,6 +10254,33 @@ window.bkResetView = bkResetView;
   function toast(m, c, ms) { try { if (typeof bkToast === 'function') bkToast(m, c || 'ok', ms || 9000); } catch (e) {} }
 
   /* ---------- 1) القوايم: قيم فريدة من بيانات الشيت ---------- */
+  /* الأقسام المعروفة في صفحة الكتب اللي ممكن تكون لسه ملهاش أصناف (زي «مراجعات»):
+     بتتضاف بكودها في قايمة الصف، عشان تقدر تنزّل أول صنف في القسم فيظهر عموده. */
+  var KNOWN_SECTIONS = [
+    ['كج1', 'كي جي'],
+    ['ب1', 'الصف الأول الابتدائي'], ['ب2', 'الصف الثاني الابتدائي'], ['ب3', 'الصف الثالث الابتدائي'],
+    ['ب4', 'الصف الرابع الابتدائي'], ['ب5', 'الصف الخامس الابتدائي'], ['ب6', 'الصف السادس الابتدائي'],
+    ['ع1', 'الصف الأول الإعدادي'], ['ع2', 'الصف الثاني الإعدادي'], ['ع3', 'الصف الثالث الإعدادي'],
+    ['عام 1', 'الثانوية العامة (أولى ثانوي)'], ['عام 2 بكالوريا', 'الثانوية العامة (تانية ثانوي)'], ['عام 3', 'الثانوية العامة (تالتة ثانوي)'],
+    ['تاسيس', 'كتب التأسيس'],
+    ['مراجعات', 'مراجعات']
+  ];
+  function sectionKey(v) {
+    var s = norm(v).replace(/[\u2600-\u27BF\uD800-\uDFFF\uFE0F]/g, '').replace(/[()]/g, ' ');
+    return s.replace(/\s+/g, ' ').trim();
+  }
+  function addKnownSections(grList) {
+    var have = {}, i;
+    for (i = 0; i < grList.length; i++) have[sectionKey(grade2For(grList[i]))] = 1;
+    for (i = 0; i < KNOWN_SECTIONS.length; i++) {
+      var code = KNOWN_SECTIONS[i][0], sec = KNOWN_SECTIONS[i][1];
+      if (have[sectionKey(sec)]) continue;
+      if (have[sectionKey(code)]) continue;
+      grList.push(code);
+      have[sectionKey(sec)] = 1;
+    }
+    return grList;
+  }
   function buildOptions() {
     var pubs = {}, subs = {}, grs = {}, i, it;
     var arr = (typeof globalExcelData !== 'undefined' && globalExcelData) ? globalExcelData : [];
@@ -10274,6 +10304,7 @@ window.bkResetView = bkResetView;
       if (ra !== rb) return ra - rb;
       return a.localeCompare(b, 'ar');
     });
+    addKnownSections(grList);
     return { pubs: pubList, subs: subList, grs: grList };
   }
   function grade2For(code) {
